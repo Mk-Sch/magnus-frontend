@@ -1,14 +1,62 @@
 import React, { useState } from 'react';
-import { Mail, Lock, LogIn } from 'lucide-react';
+import { Mail, Lock, LogIn, AlertCircle, Loader2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { useAuthStore } from '../../store/authStore';
+import { api } from '../../config/api';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  
+  const navigate = useNavigate();
+  const setToken = useAuthStore((state) => state.setToken);
+
+ const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Aquí iría la integración futura con el servicio de autenticación
-    console.log('Intentando iniciar sesión con:', { email, password });
+    setIsLoading(true);
+    setError(null);
+    try {
+      // 1. La API requiere application/x-www-form-urlencoded
+      const formData = new URLSearchParams();
+      formData.append('username', email); // La API acepta username o correo en este campo
+      formData.append('password', password);
+
+      // 2. Cambia 'http://TU_BACKEND_URL' por la URL base real de tu API
+      const response = await api.post('/auth/login', formData, {
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+      }
+      });
+      console.log("ÉXITO HTTP. Respuesta del backend:", response.data);
+      // Axios ya convierte la respuesta a JSON automáticamente (response.data)
+      if (response.data && response.data.access_token) {
+        setToken(response.data.access_token);
+        navigate('/dashboard');
+      } else {
+        // El servidor dio 200 OK pero no mandó el token. 
+        // A veces backends como FastAPI mandan los errores dentro de una llave 'detail'
+        setError(response.data.detail || response.data.message || 'El servidor no devolvió un token válido');
+      }
+
+    } catch (err: any) {
+      // Espiamos el error real
+      console.error("ERROR CAPTURADO:", err);
+      
+      if (!err.response) {
+        // Si no hay respuesta, es 100% un bloqueo de CORS o el backend está apagado
+        setError('Error de Red o CORS. Revisa la consola del navegador.');
+      } else if (err.response.status === 401 || err.response.status === 400) {
+        // Si el backend mandó un mensaje de error específico, lo mostramos
+        setError(err.response.data.detail || 'Credenciales incorrectas');
+      } else {
+        setError('Error del servidor al intentar iniciar sesión.');
+      }
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -34,6 +82,13 @@ export default function LoginPage() {
               Ingresa tus credenciales para acceder al sistema de gestión.
             </p>
           </div>
+
+          {error && (
+            <div className="mb-6 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg flex items-center gap-3 text-sm">
+              <AlertCircle className="h-5 w-5 shrink-0" />
+              <p>{error}</p>
+            </div>
+          )}
 
           {/* Formulario */}
           <form onSubmit={handleSubmit} className="space-y-6">
@@ -84,10 +139,20 @@ export default function LoginPage() {
             {/* Acción de enviar */}
             <button
               type="submit"
-              className="w-full flex justify-center items-center gap-2 py-2.5 px-4 border border-transparent rounded-lg shadow-md text-sm font-medium text-white bg-[var(--color-magnus-600)] hover:bg-[var(--color-magnus-900)] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[var(--color-magnus-500)] transition-colors"
+              disabled={isLoading}
+              className="w-full flex justify-center items-center gap-2 py-2.5 px-4 border border-transparent rounded-lg shadow-md text-sm font-medium text-white bg-[var(--color-magnus-600)] hover:bg-[var(--color-magnus-900)] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[var(--color-magnus-500)] transition-colors disabled:opacity-70 disabled:cursor-not-allowed"
             >
-              <LogIn className="h-4 w-4" />
-              Ingresar al Sistema
+              {isLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Verificando...
+                </>
+              ) : (
+                <>
+                  <LogIn className="h-4 w-4" />
+                  Ingresar al Sistema
+                </>
+              )}
             </button>
           </form>
         </div>

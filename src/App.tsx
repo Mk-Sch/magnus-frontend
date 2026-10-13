@@ -1,19 +1,35 @@
+import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import LoginPage from './features/auth/LoginPage';
 import DashboardLayout from './layouts/DashboardLayout';
 import DashboardPage from './features/dashboard/DashboardPage';
+import InventoryPage from './features/inventory/InventoryPage';
+import { useAuthStore } from './store/authStore';
+
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const token = useAuthStore((state) => state.token);
+  if (!token) return <Navigate to="/login" replace />;
+  return children;
+}
 
 function App() {
+  const token = useAuthStore((state) => state.token);
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<Navigate to="/login" replace />} />
-        <Route path="/login" element={<LoginPage />} />
+        <Route path="/" element={<Navigate to={token ? "/dashboard" : "/login"} replace />} />
+        <Route path="/login" element={token ? <Navigate to="/dashboard" replace /> : <LoginPage />} />
 
-        <Route path="/dashboard" element={<DashboardLayout />}>
-
+        <Route 
+          path="/dashboard" 
+          element={
+            <ProtectedRoute>
+              <DashboardLayout />
+            </ProtectedRoute>
+          }
+        >
           <Route index element={<DashboardPage />} />
-          
+          <Route path="inventario" element={<InventoryPage />} />
         </Route>
       </Routes>
     </BrowserRouter>
