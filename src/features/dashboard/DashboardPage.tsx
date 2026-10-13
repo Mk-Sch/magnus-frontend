@@ -1,6 +1,16 @@
+import { useState, useEffect } from 'react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { ShoppingBag, TrendingUp, DollarSign, PackageCheck } from 'lucide-react';
+import { ShoppingBag, DollarSign, PackageCheck, Loader2 } from 'lucide-react';
+import { api } from '../../config/api';
 
+// Interfaz exacta del backend
+interface DashboardMetrics {
+  ventas_totales_hoy: number;
+  cantidad_operaciones_hoy: number;
+  valorizacion_total_almacen: number;
+}
+
+// Datos simulados para el gráfico (Hasta que el backend tenga un endpoint de datos históricos)
 const mockChartData = [
   { name: 'Lun', ingresos: 4000, costos: 2400 },
   { name: 'Mar', ingresos: 3000, costos: 1398 },
@@ -12,6 +22,24 @@ const mockChartData = [
 ];
 
 export default function DashboardPage() {
+  const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchMetrics = async () => {
+      try {
+        const response = await api.get('/dashboard/metrics');
+        setMetrics(response.data);
+      } catch (error) {
+        console.error("Error al cargar métricas del dashboard:", error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchMetrics();
+  }, []);
+
   return (
     <div className="space-y-6">
       {/* Saludo y Filtro */}
@@ -21,24 +49,52 @@ export default function DashboardPage() {
           <p className="text-sm text-gray-500">Métricas de rendimiento de Magnus Compras</p>
         </div>
         <select className="bg-white border border-gray-300 text-gray-700 text-sm rounded-lg focus:ring-[var(--color-magnus-500)] focus:border-[var(--color-magnus-500)] block px-3 py-2 outline-none cursor-pointer">
-          <option>Últimos 7 días</option>
-          <option>Este mes</option>
-          <option>Año actual</option>
+          <option>Hoy</option>
+          {/* Opciones futuras cuando el backend lo soporte */}
+          <option disabled>Últimos 7 días (Próximamente)</option>
+          <option disabled>Este mes (Próximamente)</option>
         </select>
       </div>
 
-      {/* Tarjetas KPI */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        <KPICard title="Nuevas Ventas" value="S/. 22,880.50" icon={ShoppingBag} trend="+12.5%" color="magnus" />
-        <KPICard title="Costo de Mercadería" value="S/. 8,768.00" icon={DollarSign} trend="-2.4%" color="red" />
-        <KPICard title="Ganancia Bruta" value="S/. 14,112.50" icon={TrendingUp} trend="+8.1%" color="green" />
-        <KPICard title="Artículos Vendidos" value="156" icon={PackageCheck} trend="+14" color="orange" isNumber />
-      </div>
+      {/* Tarjetas KPI conectadas a la API */}
+      {isLoading ? (
+        <div className="h-32 flex items-center justify-center bg-white rounded-xl shadow-sm border border-gray-100">
+          <Loader2 className="h-8 w-8 animate-spin text-[var(--color-magnus-500)]" />
+        </div>
+      ) : metrics ? (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <KPICard 
+            title="Ventas de Hoy" 
+            value={`S/. ${Number(metrics.ventas_totales_hoy).toFixed(2)}`}
+            icon={ShoppingBag} 
+            color="magnus" 
+            subtitle="Ingresos totales generados hoy"
+          />
+          <KPICard 
+            title="Operaciones" 
+            value={metrics.cantidad_operaciones_hoy.toString()} 
+            icon={PackageCheck} 
+            color="green" 
+            subtitle="Tickets / Facturas emitidas hoy"
+          />
+          <KPICard 
+            title="Valor del Almacén" 
+            value={`S/. ${Number(metrics.valorizacion_total_almacen).toFixed(2)}`} 
+            icon={DollarSign} 
+            color="orange" 
+            subtitle="Capital invertido en stock actual"
+          />
+        </div>
+      ) : (
+        <div className="p-4 bg-red-50 text-red-600 rounded-lg border border-red-200">
+          No se pudieron cargar las métricas. Verifica tu conexión al servidor.
+        </div>
+      )}
 
-      {/* Gráfico Principal */}
+      {/* Gráfico Principal (Mantiene los datos simulados por ahora) */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
         <div className="flex justify-between items-center mb-6">
-          <h2 className="text-lg font-bold text-gray-900">Ingresos vs Costos</h2>
+          <h2 className="text-lg font-bold text-gray-900">Ingresos vs Costos (Histórico)</h2>
           <button className="text-sm font-medium text-[var(--color-magnus-600)] hover:text-[var(--color-magnus-900)]">Ver reporte completo &rarr;</button>
         </div>
         <div className="h-80 w-full">
@@ -71,9 +127,8 @@ export default function DashboardPage() {
   );
 }
 
-// Subcomponente para mantener el código limpio
-function KPICard({ title, value, icon: Icon, trend, color, isNumber = false }: any) {
-  const isPositive = trend.includes('+');
+// Subcomponente simplificado para las métricas reales
+function KPICard({ title, value, icon: Icon, color, subtitle }: any) {
   return (
     <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100 hover:shadow-md transition-shadow">
       <div className="flex justify-between items-start">
@@ -81,15 +136,16 @@ function KPICard({ title, value, icon: Icon, trend, color, isNumber = false }: a
           <p className="text-sm font-medium text-gray-500 mb-1">{title}</p>
           <h3 className="text-2xl font-bold text-gray-900">{value}</h3>
         </div>
-        <div className={`p-2 rounded-lg ${color === 'magnus' ? 'bg-[var(--color-magnus-50)] text-[var(--color-magnus-600)]' : 'bg-gray-50 text-gray-600'}`}>
+        <div className={`p-2 rounded-lg ${
+          color === 'magnus' ? 'bg-[var(--color-magnus-50)] text-[var(--color-magnus-600)]' : 
+          color === 'green' ? 'bg-green-50 text-green-600' : 
+          'bg-orange-50 text-orange-600'
+        }`}>
           <Icon className="h-5 w-5" />
         </div>
       </div>
-      <div className="mt-4 flex items-center text-sm">
-        <span className={`font-medium ${isPositive ? 'text-green-600' : 'text-red-600'}`}>
-          {trend}
-        </span>
-        <span className="text-gray-400 ml-2">vs mes anterior</span>
+      <div className="mt-4 text-xs text-gray-400">
+        {subtitle}
       </div>
     </div>
   );

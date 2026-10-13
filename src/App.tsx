@@ -5,6 +5,7 @@ import DashboardLayout from './layouts/DashboardLayout';
 import DashboardPage from './features/dashboard/DashboardPage';
 import InventoryPage from './features/inventory/InventoryPage';
 import { useAuthStore } from './store/authStore';
+import POSPage from './features/pos/POSPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const token = useAuthStore((state) => state.token);
@@ -29,6 +30,7 @@ function App() {
           }
         >
           <Route index element={<DashboardPage />} />
+          <Route path="pos" element={<POSPage />} />
           <Route path="inventario" element={<InventoryPage />} />
         </Route>
       </Routes>
