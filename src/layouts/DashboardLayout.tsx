@@ -8,16 +8,18 @@ import {
   BarChart3, 
   Settings, 
   Search, 
-  Bell, 
-  HelpCircle,
+  LogOut,
   Menu,
   X
 } from 'lucide-react';
+import { useAuthStore } from '../store/authStore';
 
 export default function DashboardLayout() {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [isDesktopCollapsed, setIsDesktopCollapsed] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
+
+  const logout = useAuthStore((state) => state.logout);
   
   const location = useLocation();
 
@@ -119,6 +121,22 @@ export default function DashboardLayout() {
             );
           })}
         </nav>
+        <div className="p-3 border-t border-gray-100">
+       <button 
+         onClick={logout}
+         className={`flex items-center w-full px-3 py-2.5 text-sm font-medium rounded-lg text-red-600 hover:bg-red-50 transition-colors ${
+           isSidebarExpanded ? 'justify-start' : 'justify-center'
+         }`}
+         title={!isSidebarExpanded ? 'Cerrar Sesión' : undefined}
+       >
+         <LogOut className="h-5 w-5 shrink-0" />
+         <span className={`transition-all duration-300 overflow-hidden whitespace-nowrap ${
+           isSidebarExpanded ? 'ml-3 opacity-100 w-auto' : 'ml-0 opacity-0 w-0'
+         }`}>
+           Cerrar Sesión
+         </span>
+       </button>
+     </div>
       </aside>
 
       {/* Contenedor Principal */}

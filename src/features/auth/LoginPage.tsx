@@ -12,7 +12,7 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   
   const navigate = useNavigate();
-  const setToken = useAuthStore((state) => state.setToken);
+  // const setToken = useAuthStore((state) => state.setToken);
 
  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,7 +33,10 @@ export default function LoginPage() {
       console.log("ÉXITO HTTP. Respuesta del backend:", response.data);
       // Axios ya convierte la respuesta a JSON automáticamente (response.data)
       if (response.data && response.data.access_token) {
-        setToken(response.data.access_token);
+        const { access_token, refresh_token } = response.data;
+        
+        // Usamos la nueva función del store
+        useAuthStore.getState().setTokens(access_token, refresh_token);
         navigate('/dashboard');
       } else {
         // El servidor dio 200 OK pero no mandó el token. 

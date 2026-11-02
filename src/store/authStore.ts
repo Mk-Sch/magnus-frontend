@@ -2,21 +2,24 @@ import { create } from 'zustand';
 
 interface AuthState {
   token: string | null;
-  setToken: (token: string) => void;
+  refreshToken: string | null;
+  setTokens: (token: string, refreshToken: string) => void;
   logout: () => void;
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
-  // Al cargar la app, intenta leer el token del almacenamiento local
   token: localStorage.getItem('magnus_token'),
+  refreshToken: localStorage.getItem('magnus_refresh_token'),
   
-  setToken: (token: string) => {
+  setTokens: (token: string, refreshToken: string) => {
     localStorage.setItem('magnus_token', token);
-    set({ token });
+    localStorage.setItem('magnus_refresh_token', refreshToken);
+    set({ token, refreshToken });
   },
   
   logout: () => {
     localStorage.removeItem('magnus_token');
-    set({ token: null });
+    localStorage.removeItem('magnus_refresh_token');
+    set({ token: null, refreshToken: null });
   },
 }));
