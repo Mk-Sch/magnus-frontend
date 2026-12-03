@@ -10,6 +10,7 @@ import {
   Search, 
   LogOut,
   Menu,
+  Tags,
   X
 } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
@@ -37,6 +38,7 @@ export default function DashboardLayout() {
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { name: 'Punto de Venta', href: '/dashboard/pos', icon: ShoppingCart },
     { name: 'Inventario', href: '/dashboard/inventario', icon: Package },
+    { name: 'Categorías', href: '/dashboard/categorias', icon: Tags },
     { name: 'Clientes', href: '/dashboard/clientes', icon: Users },
     { name: 'Reportes', href: '/dashboard/reportes', icon: BarChart3 },
     { name: 'Configuración', href: '/dashboard/configuracion', icon: Settings },
