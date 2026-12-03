@@ -9,10 +9,17 @@ import type {
   CustomerUpdatePayload,
 } from './types';
 
+export interface CustomerFormInitialValues {
+  tipo_documento?: DocumentType;
+  numero_documento?: string;
+  nombre_razon_social?: string;
+}
+
 interface CustomerFormModalProps {
   isOpen: boolean;
   onClose: () => void;
   customerToEdit?: Customer | null;
+  initialValues?: CustomerFormInitialValues;
   onSuccess: (customer: Customer) => void;
 }
 
@@ -36,6 +43,7 @@ export default function CustomerFormModal({
   isOpen,
   onClose,
   customerToEdit = null,
+  initialValues,
   onSuccess,
 }: CustomerFormModalProps) {
   const [formData, setFormData] = useState<FormState>(INITIAL_FORM);
@@ -58,9 +66,12 @@ export default function CustomerFormModal({
         email: customerToEdit.email ?? '',
       });
     } else {
-      setFormData(INITIAL_FORM);
+      setFormData({
+        ...INITIAL_FORM,
+        ...initialValues,
+      });
     }
-  }, [isOpen, customerToEdit]);
+  }, [isOpen, customerToEdit, initialValues]);
 
   if (!isOpen) return null;
 
