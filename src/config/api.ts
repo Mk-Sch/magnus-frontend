@@ -1,11 +1,28 @@
 import axios from 'axios';
+import type { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { useAuthStore } from '../store/authStore';
+
+// Extendemos la configuración de Axios para soportar la bandera _retry sin errores de TypeScript
+interface CustomAxiosRequestConfig extends InternalAxiosRequestConfig {
+  _retry?: boolean;
+}
+
+interface RefreshResponse {
+  access_token: string;
+  refresh_token: string;
+  token_type: string;
+}
+
+interface QueueItem {
+  resolve: (token: string) => void;
+  reject: (error: unknown) => void;
+}
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL,
 });
 
-// Interceptor de Peticiones (Inyecta el token de acceso)
+// 1. Interceptor de Request: adjunta el access_token actual
 api.interceptors.request.use(
   (config) => {
     const token = useAuthStore.getState().token;
@@ -17,14 +34,13 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// --- LÓGICA DE REFRESH TOKEN ---
+// Control de concurrencia para múltiples 401 simultáneos
 let isRefreshing = false;
-let failedQueue: any[] = [];
+let failedQueue: QueueItem[] = [];
 
-// Función para procesar las peticiones en espera
-const processQueue = (error: any, token: string | null = null) => {
-  failedQueue.forEach(prom => {
-    if (error) {
+const processQueue = (error: unknown, token: string | null = null) => {
+  failedQueue.forEach((prom) => {
+    if (error || !token) {
       prom.reject(error);
     } else {
       prom.resolve(token);
@@ -33,60 +49,73 @@ const processQueue = (error: any, token: string | null = null) => {
   failedQueue = [];
 };
 
-// Interceptor de Respuestas
+const forceLogout = () => {
+  useAuthStore.getState().logout();
+  if (window.location.pathname !== '/login') {
+    window.location.href = '/login';
+  }
+};
+
+// 2. Interceptor de Response: maneja el 401 y refresca en segundo plano
 api.interceptors.response.use(
   (response) => response,
-  async (error) => {
-    const originalRequest = error.config;
+  async (error: AxiosError) => {
+    const originalRequest = error.config as CustomAxiosRequestConfig | undefined;
 
-    // Si el error es 401 y NO es el endpoint de login ni el de refresh en sí mismo
-    if (error.response?.status === 401 && !originalRequest._retry && originalRequest.url !== '/auth/login' && originalRequest.url !== '/auth/refresh') {
-      
-      // Si ya hay un refresh en curso, encolamos esta petición
+    if (!originalRequest) {
+      return Promise.reject(error);
+    }
+
+    const isAuthEndpoint =
+      originalRequest.url?.includes('/auth/login') ||
+      originalRequest.url?.includes('/auth/refresh');
+
+    // Solo refrescamos si es 401, no es un endpoint de auth y no se ha reintentado ya
+    if (error.response?.status === 401 && !originalRequest._retry && !isAuthEndpoint) {
+      // Si ya hay un refresh en curso, encolamos esta petición hasta tener el nuevo token
       if (isRefreshing) {
-        return new Promise(function(resolve, reject) {
+        return new Promise<string>((resolve, reject) => {
           failedQueue.push({ resolve, reject });
-        }).then(token => {
-          originalRequest.headers.Authorization = 'Bearer ' + token;
-          return api(originalRequest);
-        }).catch(err => Promise.reject(err));
+        })
+          .then((newToken) => {
+            originalRequest.headers.Authorization = `Bearer ${newToken}`;
+            return api(originalRequest);
+          })
+          .catch((queueError) => Promise.reject(queueError));
       }
 
       originalRequest._retry = true;
       isRefreshing = true;
 
-      const refreshToken = useAuthStore.getState().refreshToken;
+      const currentRefreshToken = useAuthStore.getState().refreshToken;
 
-      // Si no hay refresh token almacenado, cerramos sesión
-      if (!refreshToken) {
-        useAuthStore.getState().logout();
-        window.location.href = '/login';
+      if (!currentRefreshToken) {
+        isRefreshing = false;
+        forceLogout();
         return Promise.reject(error);
       }
 
       try {
-        // Ejecutamos el endpoint de refresh usando axios puro (sin el interceptor api) para evitar bucles
-        const response = await axios.post(`${import.meta.env.VITE_API_URL}/auth/refresh`, {
-          refresh_token: refreshToken
-        });
+        // Usamos axios puro para NO enviar el header Authorization: Bearer vencido
+        const { data } = await axios.post<RefreshResponse>(
+          `${import.meta.env.VITE_API_URL}/auth/refresh`,
+          { refresh_token: currentRefreshToken },
+          { headers: { 'Content-Type': 'application/json' } }
+        );
 
-        const { access_token, refresh_token } = response.data;
-        
-        // 1. Reemplazamos los tokens en Zustand y LocalStorage
-        useAuthStore.getState().setTokens(access_token, refresh_token);
-        
-        // 2. Procesamos las peticiones que estaban esperando
-        processQueue(null, access_token);
-        
-        // 3. Reintentamos la petición original que falló con el 401
-        originalRequest.headers.Authorization = `Bearer ${access_token}`;
+        // Guardamos ambos tokens nuevos
+        useAuthStore.getState().setTokens(data.access_token, data.refresh_token);
+
+        // Liberamos las peticiones en cola con el nuevo token
+        processQueue(null, data.access_token);
+
+        // Reintentamos la petición original que falló
+        originalRequest.headers.Authorization = `Bearer ${data.access_token}`;
         return api(originalRequest);
-
       } catch (refreshError) {
-        // Si el refresh falla (401/403 expirado o bloqueado), forzamos cierre de sesión
+        // Si el backend devuelve 401 o 403 (expirado o usuario bloqueado), cerramos sesión
         processQueue(refreshError, null);
-        useAuthStore.getState().logout();
-        window.location.href = '/login';
+        forceLogout();
         return Promise.reject(refreshError);
       } finally {
         isRefreshing = false;
