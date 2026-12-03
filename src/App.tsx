@@ -7,6 +7,7 @@ import InventoryPage from './features/inventory/InventoryPage';
 import { useAuthStore } from './store/authStore';
 import POSPage from './features/pos/POSPage';
 import CategoriesPage from './features/categories/CategoriesPage';
+import CustomersPage from './features/customers/CustomersPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const token = useAuthStore((state) => state.token);
@@ -34,6 +35,7 @@ function App() {
           <Route path="pos" element={<POSPage />} />
           <Route path="inventario" element={<InventoryPage />} />
           <Route path="categorias" element={<CategoriesPage />} />
+          <Route path="clientes" element={<CustomersPage />} />
         </Route>
       </Routes>
     </BrowserRouter>
