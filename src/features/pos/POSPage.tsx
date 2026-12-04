@@ -77,8 +77,11 @@ export default function POSPage() {
 
   // Buscador con Debounce
   useEffect(() => {
+    const trimmed = searchTerm.trim();
+    if (trimmed.length === 1) return;
+
     const delayDebounceFn = setTimeout(() => {
-      fetchProducts(searchTerm);
+      fetchProducts(trimmed);
     }, 400);
     return () => clearTimeout(delayDebounceFn);
   }, [searchTerm]);

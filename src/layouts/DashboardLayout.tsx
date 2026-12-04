@@ -18,7 +18,10 @@ import {
 import { useAuthStore } from '../store/authStore';
 import { api } from '../config/api';
 import { getUserRoleFromToken } from '../utils/jwt';
-import { canAccessInventoryModules } from '../features/inventory/types';
+import {
+  canAccessInventoryModules,
+  INVENTORY_ALERTS_EVENT,
+} from '../features/inventory/types';
 
 export default function DashboardLayout() {
   const token = useAuthStore((state) => state.token);
@@ -48,17 +51,23 @@ export default function DashboardLayout() {
     if (!canViewAlertsAndKardex) return;
 
     let isMounted = true;
-    api
-      .get<unknown[]>('/inventory/alerts')
-      .then((res) => {
-        if (isMounted) setAlertsCount(res.data.length);
-      })
-      .catch(() => {
-        // Silencioso en el layout para no interrumpir la navegación
-      });
+    const loadAlertsCount = () => {
+      api
+        .get<unknown[]>('/inventory/alerts')
+        .then((res) => {
+          if (isMounted) setAlertsCount(res.data.length);
+        })
+        .catch(() => {
+          // Silencioso en el layout para no interrumpir la navegación
+        });
+    };
+
+    loadAlertsCount();
+    window.addEventListener(INVENTORY_ALERTS_EVENT, loadAlertsCount);
 
     return () => {
       isMounted = false;
+      window.removeEventListener(INVENTORY_ALERTS_EVENT, loadAlertsCount);
     };
   }, [canViewAlertsAndKardex, location.pathname]);
 
