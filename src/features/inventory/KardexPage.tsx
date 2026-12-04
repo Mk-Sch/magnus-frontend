@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   History,
@@ -18,7 +18,8 @@ import { extractApiError } from '../customers/types';
 import { formatLocalDateTime } from './types';
 import type { KardexMovement, MovementType, ProductOption } from './types';
 
-const LIMIT_OPTIONS = [50, 100, 200] as const;
+// Rango permitido por el backend: 1 a 100
+const PAGE_SIZE_OPTIONS = [20, 50, 100] as const;
 
 const MOVEMENT_BADGE_MAP: Record<
   MovementType,
@@ -52,14 +53,17 @@ export default function KardexPage() {
 
   const [movements, setMovements] = useState<KardexMovement[]>([]);
   const [products, setProducts] = useState<ProductOption[]>([]);
+
+  // Filtros y paginación en servidor
   const [selectedProductId, setSelectedProductId] = useState<string>(initialProductParam);
   const [movementTypeFilter, setMovementTypeFilter] = useState<MovementType | 'ALL'>('ALL');
-  const [limit, setLimit] = useState<number>(50);
+  const [page, setPage] = useState<number>(0);
+  const [pageSize, setPageSize] = useState<number>(20);
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Cargar productos para llenar el selector de filtro
+  // Cargar catálogo de productos para el selector de filtro
   useEffect(() => {
     const fetchProducts = async () => {
       try {
@@ -74,17 +78,25 @@ export default function KardexPage() {
     fetchProducts();
   }, []);
 
-  // Cargar movimientos del Kardex
+  // Cargar movimientos paginados y filtrados desde el backend
   const fetchKardex = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
-      const params: Record<string, number> = { limit };
+      const params: Record<string, string | number> = {
+        skip: page * pageSize,
+        limit: pageSize,
+      };
+
       if (selectedProductId) {
         const parsedId = Number(selectedProductId);
         if (!Number.isNaN(parsedId) && parsedId > 0) {
           params.id_producto = parsedId;
         }
+      }
+
+      if (movementTypeFilter !== 'ALL') {
+        params.tipo_movimiento = movementTypeFilter;
       }
 
       const res = await api.get<KardexMovement[]>('/inventory/kardex', { params });
@@ -94,14 +106,16 @@ export default function KardexPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [selectedProductId, limit]);
+  }, [selectedProductId, movementTypeFilter, page, pageSize]);
 
   useEffect(() => {
     fetchKardex();
   }, [fetchKardex]);
 
+  // Handlers que reinician la paginación al cambiar filtros o tamaño de página
   const handleProductChange = (value: string) => {
     setSelectedProductId(value);
+    setPage(0);
     if (value) {
       setSearchParams({ producto: value }, { replace: true });
     } else {
@@ -109,10 +123,26 @@ export default function KardexPage() {
     }
   };
 
-  const filteredMovements = useMemo(() => {
-    if (movementTypeFilter === 'ALL') return movements;
-    return movements.filter((m) => m.tipo_movimiento === movementTypeFilter);
-  }, [movements, movementTypeFilter]);
+  const handleMovementTypeChange = (value: MovementType | 'ALL') => {
+    setMovementTypeFilter(value);
+    setPage(0);
+  };
+
+  const handlePageSizeChange = (value: number) => {
+    setPageSize(value);
+    setPage(0);
+  };
+
+  const handleClearFilters = () => {
+    setSelectedProductId('');
+    setMovementTypeFilter('ALL');
+    setPage(0);
+    setSearchParams({}, { replace: true });
+  };
+
+  const hasActiveFilters = Boolean(selectedProductId) || movementTypeFilter !== 'ALL';
+  const rangeStart = page * pageSize + 1;
+  const rangeEnd = page * pageSize + movements.length;
 
   const renderMovementIcon = (type: MovementType) => {
     switch (type) {
@@ -143,14 +173,27 @@ export default function KardexPage() {
           </p>
         </div>
 
-        <button
-          onClick={fetchKardex}
-          disabled={isLoading}
-          className="flex items-center gap-2 border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm disabled:opacity-60"
-        >
-          <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
-          Actualizar
-        </button>
+        <div className="flex items-center gap-2">
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={handleClearFilters}
+              className="flex items-center gap-1.5 border border-gray-200 bg-white hover:bg-gray-50 text-gray-600 px-3 py-2 rounded-lg text-sm font-medium transition-colors"
+            >
+              <X className="h-4 w-4" />
+              Limpiar filtros
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={fetchKardex}
+            disabled={isLoading}
+            className="flex items-center gap-2 border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm disabled:opacity-60"
+          >
+            <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
+            Actualizar
+          </button>
+        </div>
       </div>
 
       {/* Alerta de error */}
@@ -209,7 +252,7 @@ export default function KardexPage() {
           <select
             id="kardexTypeFilter"
             value={movementTypeFilter}
-            onChange={(e) => setMovementTypeFilter(e.target.value as MovementType | 'ALL')}
+            onChange={(e) => handleMovementTypeChange(e.target.value as MovementType | 'ALL')}
             className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-50 focus:bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-magnus-500)]"
           >
             <option value="ALL">Todos los tipos</option>
@@ -221,23 +264,23 @@ export default function KardexPage() {
           </select>
         </div>
 
-        {/* Límite de registros */}
+        {/* Registros por página */}
         <div className="md:col-span-2">
           <label
             htmlFor="kardexLimit"
             className="block text-xs font-medium text-gray-500 mb-1.5"
           >
-            Mostrar últimos
+            Por página
           </label>
           <select
             id="kardexLimit"
-            value={limit}
-            onChange={(e) => setLimit(Number(e.target.value))}
+            value={pageSize}
+            onChange={(e) => handlePageSizeChange(Number(e.target.value))}
             className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-50 focus:bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-magnus-500)]"
           >
-            {LIMIT_OPTIONS.map((opt) => (
+            {PAGE_SIZE_OPTIONS.map((opt) => (
               <option key={opt} value={opt}>
-                {opt} movs.
+                {opt} regs.
               </option>
             ))}
           </select>
@@ -267,14 +310,27 @@ export default function KardexPage() {
                     <p className="mt-2 text-gray-500">Cargando movimientos del Kardex...</p>
                   </td>
                 </tr>
-              ) : filteredMovements.length === 0 ? (
+              ) : movements.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-6 py-12 text-center text-gray-500">
-                    No se encontraron movimientos registrados para los filtros seleccionados.
+                    {page > 0 ? (
+                      <div className="space-y-2">
+                        <p>No hay más movimientos en esta página.</p>
+                        <button
+                          type="button"
+                          onClick={() => setPage((p) => Math.max(0, p - 1))}
+                          className="text-sm font-medium text-[var(--color-magnus-600)] hover:underline"
+                        >
+                          Volver a la página anterior
+                        </button>
+                      </div>
+                    ) : (
+                      'No se encontraron movimientos registrados para los filtros seleccionados.'
+                    )}
                   </td>
                 </tr>
               ) : (
-                filteredMovements.map((mov) => {
+                movements.map((mov) => {
                   const badge = MOVEMENT_BADGE_MAP[mov.tipo_movimiento] ?? {
                     label: mov.tipo_movimiento,
                     className: 'bg-gray-100 text-gray-700 border-gray-200',
@@ -356,16 +412,38 @@ export default function KardexPage() {
           </table>
         </div>
 
-        {/* Pie informativo */}
-        {!isLoading && filteredMovements.length > 0 && (
-          <div className="px-6 py-3.5 border-t border-gray-100 bg-gray-50 text-xs text-gray-500 flex justify-between items-center">
-            <span>
-              Mostrando{' '}
-              <strong className="text-gray-900">{filteredMovements.length}</strong>{' '}
-              movimientos (del más reciente al más antiguo).
-            </span>
+        {/* Barra de Paginación */}
+        <div className="px-6 py-4 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-3 bg-gray-50">
+          <p className="text-sm text-gray-500">
+            Página <span className="font-medium text-gray-900">{page + 1}</span>
+            {movements.length > 0 && (
+              <>
+                {' · '}Mostrando del{' '}
+                <span className="font-medium text-gray-900">{rangeStart}</span> al{' '}
+                <span className="font-medium text-gray-900">{rangeEnd}</span>
+              </>
+            )}
+          </p>
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              disabled={page === 0 || isLoading}
+              className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm text-gray-600 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              Anterior
+            </button>
+            <button
+              type="button"
+              onClick={() => setPage((p) => p + 1)}
+              disabled={movements.length < pageSize || isLoading}
+              className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm text-gray-600 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              Siguiente
+            </button>
           </div>
-        )}
+        </div>
       </div>
     </div>
   );
