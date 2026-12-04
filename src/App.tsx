@@ -8,10 +8,24 @@ import { useAuthStore } from './store/authStore';
 import POSPage from './features/pos/POSPage';
 import CategoriesPage from './features/categories/CategoriesPage';
 import CustomersPage from './features/customers/CustomersPage';
+import AlertsPage from './features/inventory/AlertsPage';
+import KardexPage from './features/inventory/KardexPage';
+import { getUserRoleFromToken } from './utils/jwt';
+import { canAccessInventoryModules } from './features/inventory/types';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const token = useAuthStore((state) => state.token);
   if (!token) return <Navigate to="/login" replace />;
+  return children;
+}
+
+function InventoryRoleRoute({ children }: { children: React.ReactNode }) {
+  const token = useAuthStore((state) => state.token);
+  const role = getUserRoleFromToken(token);
+
+  if (!canAccessInventoryModules(role)) {
+    return <Navigate to="/dashboard/pos" replace />;
+  }
   return children;
 }
 
@@ -36,6 +50,22 @@ function App() {
           <Route path="inventario" element={<InventoryPage />} />
           <Route path="categorias" element={<CategoriesPage />} />
           <Route path="clientes" element={<CustomersPage />} />
+          <Route
+            path="alertas"
+            element={
+              <InventoryRoleRoute>
+                <AlertsPage />
+              </InventoryRoleRoute>
+            }
+          />
+          <Route
+            path="kardex"
+            element={
+              <InventoryRoleRoute>
+                <KardexPage />
+              </InventoryRoleRoute>
+            }
+          />
         </Route>
       </Routes>
     </BrowserRouter>

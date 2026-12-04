@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import { 
+  AlertTriangle, 
+  History,
   LayoutDashboard, 
   ShoppingCart, 
   Package, 
@@ -14,8 +16,16 @@ import {
   X
 } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
+import { api } from '../config/api';
+import { getUserRoleFromToken } from '../utils/jwt';
+import { canAccessInventoryModules } from '../features/inventory/types';
 
 export default function DashboardLayout() {
+  const token = useAuthStore((state) => state.token);
+  const userRole = getUserRoleFromToken(token);
+  const canViewAlertsAndKardex = canAccessInventoryModules(userRole);
+  const [alertsCount, setAlertsCount] = useState<number>(0);
+
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [isDesktopCollapsed, setIsDesktopCollapsed] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
@@ -34,10 +44,39 @@ export default function DashboardLayout() {
     }
   };
 
+  useEffect(() => {
+    if (!canViewAlertsAndKardex) return;
+
+    let isMounted = true;
+    api
+      .get<unknown[]>('/inventory/alerts')
+      .then((res) => {
+        if (isMounted) setAlertsCount(res.data.length);
+      })
+      .catch(() => {
+        // Silencioso en el layout para no interrumpir la navegación
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [canViewAlertsAndKardex, location.pathname]);
+
   const navigation = [
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { name: 'Punto de Venta', href: '/dashboard/pos', icon: ShoppingCart },
     { name: 'Inventario', href: '/dashboard/inventario', icon: Package },
+    ...(canViewAlertsAndKardex
+      ? [
+          {
+            name: 'Alertas Stock',
+            href: '/dashboard/alertas',
+            icon: AlertTriangle,
+            badge: alertsCount,
+          },
+          { name: 'Kardex', href: '/dashboard/kardex', icon: History },
+        ]
+      : []),
     { name: 'Categorías', href: '/dashboard/categorias', icon: Tags },
     { name: 'Clientes', href: '/dashboard/clientes', icon: Users },
     { name: 'Reportes', href: '/dashboard/reportes', icon: BarChart3 },
@@ -119,6 +158,15 @@ export default function DashboardLayout() {
                 >
                   {item.name}
                 </span>
+                {item.badge !== undefined && item.badge > 0 && (
+                <span
+                  className={`ml-auto inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold bg-red-500 text-white ${
+                    !isSidebarExpanded ? 'hidden' : ''
+                  }`}
+                >
+                  {item.badge}
+                </span>
+              )}
               </Link>
             );
           })}
